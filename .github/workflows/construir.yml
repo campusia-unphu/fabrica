@@ -1,0 +1,97 @@
+name: Construir apps de asignatura
+
+# Cada noche toma de la hoja «RediseñIA · Control» las fichas revisadas sin app y construye
+# como máximo `max_por_tanda` apps (fabrica.json), de una en una, para no agotar el plan de Claude.
+on:
+  schedule:
+    - cron: '17 1 * * *'
+  workflow_dispatch:
+    inputs:
+      codigo:
+        description: 'Código de una asignatura concreta (vacío = la cola de la hoja)'
+        required: false
+      max:
+        description: 'Máximo de apps en esta tanda'
+        required: false
+        default: '2'
+
+concurrency:
+  group: fabrica
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  REDISENIA_URL: ${{ secrets.REDISENIA_URL }}
+  REDISENIA_CLAVE: ${{ secrets.REDISENIA_CLAVE }}
+  ORG: ${{ vars.ORG }}
+
+jobs:
+  cola:
+    runs-on: ubuntu-latest
+    outputs:
+      codigos: ${{ steps.c.outputs.codigos }}
+    steps:
+      - uses: actions/checkout@v6
+      - id: c
+        env:
+          CODIGO_PEDIDO: ${{ inputs.codigo }}
+          MAX: ${{ inputs.max }}
+        run: |
+          if [ -n "$CODIGO_PEDIDO" ]; then
+            python3 -c 'import json,re,sys; c=sys.argv[1].strip(); assert re.fullmatch(r"[A-Za-z0-9_-]{1,39}", c), "código no válido"; print("codigos="+json.dumps([c]))' "$CODIGO_PEDIDO" >> "$GITHUB_OUTPUT"
+          else
+            python3 scripts/fabrica.py cola ${MAX:+--max "$MAX"}
+          fi
+
+  construir:
+    needs: cola
+    if: needs.cola.outputs.codigos != '[]' && needs.cola.outputs.codigos != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    strategy:
+      max-parallel: 1
+      fail-fast: false
+      matrix:
+        codigo: ${{ fromJson(needs.cola.outputs.codigos) }}
+    env:
+      CODIGO: ${{ matrix.codigo }}
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with: {node-version: '24'}
+      - name: Herramientas
+        run: |
+          npm install -g @anthropic-ai/claude-code
+          mkdir -p /tmp/nm && (cd /tmp/nm && npm install --silent mammoth@1.6.0 jszip@3.10.1 pdfjs-dist@3.11.174 axe-core)
+          pip install --quiet playwright && python3 -m playwright install --with-deps chromium
+      - name: Preparar material
+        run: python3 scripts/fabrica.py prepara --codigo "$CODIGO" --dir trabajo --node-modules /tmp/nm/node_modules
+      - name: Construir con Claude Code
+        working-directory: trabajo
+        env:
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+        run: |
+          claude -p "$(cat PROMPT.md)" --dangerously-skip-permissions --max-turns 250 --output-format json > ../claude.json || true
+          python3 -c 'import json; d=json.load(open("../claude.json")); print("turnos:", d.get("num_turns"), "· error:", d.get("is_error"), "·", str(d.get("result",""))[-1500:])' || tail -c 3000 ../claude.json
+      - name: Comprobar
+        run: python3 scripts/fabrica.py comprueba --codigo "$CODIGO" --dir trabajo/app --org "$ORG" --entrada trabajo/entrada
+      - name: Publicar en la organización
+        env:
+          ORG_TOKEN: ${{ secrets.ORG_TOKEN }}
+        run: python3 scripts/fabrica.py publica --codigo "$CODIGO" --dir trabajo/app --org "$ORG" --entrada trabajo/entrada
+      - name: Guardar lo construido (también si falla)
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: app-${{ matrix.codigo }}
+          path: |
+            trabajo/app/
+            claude.json
+          if-no-files-found: ignore
+          retention-days: 14
+      - name: Anotar el error en la hoja
+        if: failure()
+        run: |
+          python3 scripts/fabrica.py estado --codigo "$CODIGO" --estado Error --nota "Falló la construcción, mira ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"

@@ -1,0 +1,27 @@
+name: Acuñar DOI de las apps revisadas
+
+# Las apps que el responsable marca «Revisada» en la hoja Apps reciben su DOI en Zenodo,
+# pierden el aviso de revisión y quedan como «Publicada con DOI».
+on:
+  schedule:
+    - cron: '43 5 * * *'
+  workflow_dispatch:
+
+concurrency:
+  group: fabrica-doi
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  doi:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - run: python3 scripts/fabrica.py doi --org "${{ vars.ORG }}"
+        env:
+          REDISENIA_URL: ${{ secrets.REDISENIA_URL }}
+          REDISENIA_CLAVE: ${{ secrets.REDISENIA_CLAVE }}
+          ORG_TOKEN: ${{ secrets.ORG_TOKEN }}
+          ZENODO_TOKEN: ${{ secrets.ZENODO_TOKEN }}

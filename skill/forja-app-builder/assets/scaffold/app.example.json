@@ -1,0 +1,22 @@
+{
+  "slug": "ejemploia",
+  "name": "EjemploIA",
+  "tagline": "Puntos clave de un texto, con citas verificadas",
+  "eyebrow": "Análisis de textos con citas verificadas · Universidad Miguel Hernández de Elche",
+  "h1": "Los puntos clave de tu texto, *con cita literal comprobada*",
+  "lede": "Pega un texto y la IA propone sus ideas principales. El código comprueba que cada cita existe de verdad en tu texto y marca las que no.",
+  "logo_icon": "bulb",
+  "ia": true,
+  "lang": "es",
+  "langs": ["es", "en", "pt"],
+  "i18n": {
+    "en": {"title": "ExampleIA · Key points of a text, with verified quotes", "eyebrow": "Text analysis with verified quotes · Miguel Hernández University of Elche", "h1": "The key points of your text, *with a verified literal quote*", "lede": "Paste a text and the AI proposes its main ideas. The code checks that each quote really exists in your text and flags those that do not."},
+    "pt": {"title": "ExemploIA · Pontos-chave de um texto, com citações verificadas", "eyebrow": "Análise de textos com citações verificadas · Universidade Miguel Hernández de Elche", "h1": "Os pontos-chave do seu texto, *com citação literal verificada*", "lede": "Cole um texto e a IA propõe as suas ideias principais. O código verifica que cada citação existe mesmo no seu texto e assinala as que não existem."}
+  },
+  "authors": [
+    {"name": "Fernando Borrás Rocher", "orcid": "0000-0002-5519-4573", "affiliation": "Universidad Miguel Hernández de Elche"},
+    {"name": "Nombre Apellido Apellido", "orcid": null, "affiliation": "Universidad Miguel Hernández de Elche"}
+  ],
+  "idea_credit": "A partir de la idea original de … (quien aportó la idea y qué era).",
+  "catalog": {"cat": "doc", "icon": "ti-bulb", "sub_es": "…", "desc_es": "…", "sub_en": "…", "desc_en": "…", "tit_es": "…", "comp_es": "…", "tit_en": "…", "comp_en": "…"}
+}

@@ -1,0 +1,74 @@
+name: Aplicar la revisión del responsable
+
+# Cada vez que un responsable envía desde el panel del profesorado su revisión de los contenidos,
+# la fábrica la guarda en el revision.json de la app (lo retirado deja de verse; lo revisado pierde la etiqueta),
+# aplica con Claude Code las correcciones que pidió (que vuelven a «pendiente» para que las vea de nuevo)
+# y, cuando ya no queda nada por revisar, pone la app en «Revisada» para acuñar el DOI.
+on:
+  schedule:
+    - cron: '7 */3 * * *'
+  workflow_dispatch:
+
+concurrency:
+  group: fabrica
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  REDISENIA_URL: ${{ secrets.REDISENIA_URL }}
+  REDISENIA_CLAVE: ${{ secrets.REDISENIA_CLAVE }}
+  ORG: ${{ vars.ORG }}
+
+jobs:
+  cola:
+    runs-on: ubuntu-latest
+    outputs:
+      codigos: ${{ steps.c.outputs.codigos }}
+    steps:
+      - uses: actions/checkout@v6
+      - id: c
+        run: python3 scripts/fabrica.py revisiones
+
+  aplicar:
+    needs: cola
+    if: needs.cola.outputs.codigos != '[]' && needs.cola.outputs.codigos != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    strategy:
+      max-parallel: 1
+      fail-fast: false
+      matrix:
+        codigo: ${{ fromJson(needs.cola.outputs.codigos) }}
+    env:
+      CODIGO: ${{ matrix.codigo }}
+      ORG_TOKEN: ${{ secrets.ORG_TOKEN }}
+    steps:
+      - uses: actions/checkout@v6
+      - name: Aplicar las decisiones al revision.json
+        id: r
+        run: python3 scripts/fabrica.py revision --codigo "$CODIGO" --dir trabajo --org "$ORG" --node-modules /tmp/nm/node_modules
+      - uses: actions/setup-node@v6
+        if: steps.r.outputs.corregir == 'true'
+        with: {node-version: '24'}
+      - name: Herramientas para corregir
+        if: steps.r.outputs.corregir == 'true'
+        run: |
+          npm install -g @anthropic-ai/claude-code
+          mkdir -p /tmp/nm && (cd /tmp/nm && npm install --silent playwright)
+          pip install --quiet playwright && python3 -m playwright install --with-deps chromium
+      - name: Corregir con Claude Code lo que pidió el responsable
+        if: steps.r.outputs.corregir == 'true'
+        working-directory: trabajo
+        env:
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+        run: |
+          claude -p "$(cat PROMPT_CORRECCION.md)" --dangerously-skip-permissions --max-turns 120 --output-format json > ../claude.json || true
+          python3 -c 'import json; d=json.load(open("../claude.json")); print("turnos:", d.get("num_turns"), "· error:", d.get("is_error"), "·", str(d.get("result",""))[-1500:])' || tail -c 3000 ../claude.json
+      - name: Publicar la revisión y actualizar la hoja
+        run: python3 scripts/fabrica.py cierra-revision --codigo "$CODIGO" --dir trabajo
+      - name: Anotar el error en la hoja
+        if: failure()
+        run: |
+          python3 scripts/fabrica.py estado --codigo "$CODIGO" --estado Error --nota "Falló al aplicar la revisión, mira ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
