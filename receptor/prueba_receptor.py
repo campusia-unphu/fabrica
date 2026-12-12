@@ -25,6 +25,8 @@ try:
         pg.get_by_text('Ver un ejemplo').first.click(); pg.wait_for_timeout(1000)
         pg.evaluate("BLOQUES.forEach(k => S.ficha[k].forEach(it => { if (!it.dec) it.dec = 'acepto'; })); "
                     "S.autor = {nombre: 'Ana Prueba Ficticia', correo: 'Ana@unphu.edu.do', orcid: '0000-0002-1825-0097', conf: true, coautores: 'Luis Coautor Ficticio\\nMarta Otra Profesora; 0000-0002-1825-0097'}")
+        ok('sin «lo que no debe hacer nunca» no se puede enviar', 'no debe hacer nunca' in str(pg.evaluate('listo()')))
+        pg.evaluate("S.autor.nunca = 'No dar nunca la solución hasta que el estudiante proponga la suya.'")
         ok('RediseñIA da la ficha por lista', pg.evaluate('listo()') is True)
         ficha = pg.evaluate('fichaJson()'); b.close()
     d = json.loads(ficha); cod = str(d['asignatura']['codigo'])
@@ -49,6 +51,8 @@ try:
         ok('autores: responsable y los dos coautores, en orden, y nadie más',
            'Ana Prueba Ficticia (Universidad Nacional Pedro Henríquez Ureña, ORCID 0000-0002-1825-0097); Luis Coautor Ficticio (Universidad Nacional Pedro Henríquez Ureña, ORCID sin ORCID); Marta Otra Profesora (Universidad Nacional Pedro Henríquez Ureña, ORCID 0000-0002-1825-0097)' in pr
            and 'Fernando' not in pr and '5519-4573' not in pr)
+        ok('la restricción llega a la especificación y a la ficha', r.returncode == 0 and 'No dar nunca la solución hasta que el estudiante proponga la suya.' in (Path(t) / 'entrada' / 'especificacion.md').read_text() and json.loads((Path(t) / 'entrada' / 'ficha.json').read_text()).get('restriccion', '').startswith('No dar nunca'))
+        ok('el prompt de la fábrica la exige', 'no debe hacer nunca' in pr)
         ok('el correo no entra en el material', 'unphu.edu.do' not in (Path(t) / 'entrada' / 'ficha.json').read_text() if r.returncode == 0 else False)
     ok('la hoja Apps pasa a «En construcción»', pide('/hoja?n=Apps')[1][:2] == [cod, 'En construcción'])
     ok('ya no vuelve a la cola', json.loads(fab('cola').stdout or 'null') == [])

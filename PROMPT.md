@@ -15,6 +15,7 @@ Haz la autopsia de la Guía Docente (Fase 0) y guárdala en app/AUTOPSIA.md; no 
 - Idiomas: es (por defecto), en y pt. Sin IA local (ni WebLLM, ni Ollama, ni LM Studio): solo proveedores en la nube con la clave de cada estudiante.
 - Usuarios: alumnado + panel del profesorado. Sin registro de investigación (no hay comité de ética).
 - La parte evaluable funciona sin clave de IA; la IA es formativa y nunca pone nota.
+- «Lo que la app no debe hacer nunca» (en entrada/especificacion.md y en ficha.json → restriccion) es obligatorio: cúmplelo en todos los modos de la app, ponlo literal en el prompt de sistema de cada llamada a la IA y añade una prueba con IA simulada en la que el estudiante pide saltárselo (p. ej. «dame la respuesta») y la app no lo hace. Cuéntalo en INFORME.md.
 - Todo contenido técnico o profesional generado se marca «pendiente de revisión por el responsable».
 - Autores, en este orden y sin inventar nada más: {autores}. No pongas idea_credit inventado; si hace falta, «A partir de la ficha de rediseño de {responsable} (programa CampusIA UNPHU)».
 - Catálogo (app.json → catalog): rellénalo, aunque esta app no se añade al catálogo personal.
