@@ -1,9 +1,4 @@
 {
-  "autor_fijo": {
-    "name": "Fernando Borrás Rocher",
-    "orcid": "0000-0002-5519-4573",
-    "affiliation": "Universidad Miguel Hernández de Elche"
-  },
   "afiliacion_por_defecto": "Universidad Nacional Pedro Henríquez Ureña",
   "max_por_tanda": 2,
   "palabras_clave": [

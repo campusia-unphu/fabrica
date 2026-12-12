@@ -9,7 +9,7 @@ TMP = pathlib.Path(tempfile.mkdtemp()); GITBASE = TMP / 'git'; GITBASE.mkdir()
 CLAVE = 'K-prueba'
 GUIA = 'Guía docente de Fisioterapia en el Sistema Nervioso. ' * 40
 FICHAS = {'0000': {'formato': 'redisenia/1', 'asignatura': {'codigo': '0000', 'nombre': 'Fisioterapia en el Sistema Nervioso', 'titulacion': 'Grado en Fisioterapia'},
-                   'responsable': {'nombre': 'Ana Prueba Ficticia', 'correo': 'ana@umh.es', 'orcid': '0000-0002-1825-0097', 'conf': True},
+                   'responsable': {'nombre': 'Ana Prueba Ficticia', 'correo': 'ana@umh.es', 'orcid': '0000-0002-1825-0097', 'conf': True, 'coautores': [{'nombre': 'Luis Coautor Ficticio', 'orcid': ''}]},
                    'ficha': {'patrones': [{'id': 'lab', 'dec': 'acepto', 'ra': ['RA1']}, {'id': 'repaso', 'dec': 'descarto'}]}, 'conformidad_mit': True, 'especificacion': '# Especificación', 'guia_texto': GUIA},
           '0001': {'formato': 'redisenia/1', 'asignatura': {'codigo': '0001', 'nombre': 'Antigua'}, 'responsable': {'nombre': 'X'}, 'ficha': {}}}
 APPS, LLAMADAS, REVS = {}, [], {}
@@ -40,7 +40,7 @@ class Mock(BaseHTTPRequestHandler):
             f, rv = REVS[q['codigo']]; return self.responde({'ok': True, 'fila': f, 'revision': rv})
         if q['accion'] == 'para_doi':
             return self.responde({'ok': True, 'apps': [{'codigo': c, 'repo': a['repo'], 'url': a['url'], 'asignatura': FICHAS[c]['asignatura']['nombre'], 'titulacion': 'Grado en Fisioterapia',
-                                                        'responsable': FICHAS[c]['responsable']['nombre'], 'orcid': FICHAS[c]['responsable']['orcid']} for c, a in APPS.items() if a['estado'] == 'Revisada']})
+                                                        'responsable': FICHAS[c]['responsable']['nombre'], 'orcid': FICHAS[c]['responsable']['orcid'], 'coautores': FICHAS[c]['responsable'].get('coautores', [])} for c, a in APPS.items() if a['estado'] == 'Revisada']})
 
     def do_POST(self):
         b = self.cuerpo(); LLAMADAS.append(('POST', self.path))
@@ -106,7 +106,7 @@ r = fab('prepara', '--codigo', '0000', '--dir', str(W)); ok('prepara el material
 prompt = (W / 'PROMPT.md').read_text() if (W / 'PROMPT.md').exists() else ''
 ok('el prompt fija los mínimos de los patrones aceptados, no de los descartados', 'al menos 10 en total y al menos 3 por cada uno de RA1' in prompt and 'repaso' not in prompt.split('## Cantidad mínima')[1].split('##')[0], prompt[:0])
 ok('el comprobador de mínimos está disponible para Claude', (W / '.fabrica/scripts/fabrica.py').exists() and (W / 'entrada/minimos.json').exists())
-ok('el prompt lleva asignatura, responsable con ORCID y a Fernando', 'Fisioterapia en el Sistema Nervioso' in prompt and 'Ana Prueba Ficticia (Universidad Nacional Pedro Henríquez Ureña, ORCID 0000-0002-1825-0097)' in prompt and '0000-0002-5519-4573' in prompt)
+ok('el prompt lleva asignatura, responsable con ORCID y coautor, y no a Fernando', 'Fisioterapia en el Sistema Nervioso' in prompt and 'Ana Prueba Ficticia (Universidad Nacional Pedro Henríquez Ureña, ORCID 0000-0002-1825-0097); Luis Coautor Ficticio (Universidad Nacional Pedro Henríquez Ureña, ORCID sin ORCID)' in prompt and '0000-0002-5519-4573' not in prompt)
 ok('sin llaves sin rellenar en el prompt', not re.search(r'\{[a-z_]+\}', prompt))
 ok('guía, especificación y ficha en entrada/', (W / 'entrada' / 'guia-docente.txt').read_text() == GUIA and (W / 'entrada' / 'especificacion.md').exists())
 ok('el correo del responsable no entra en el material', 'ana@umh.es' not in (W / 'entrada' / 'ficha.json').read_text())
@@ -116,7 +116,7 @@ ok('la hoja pasa a «En construcción»', APPS.get('0000', {}).get('estado') == 
 # --- «Claude» simulado: monta la app con el andamiaje de la skill ---
 cfg = json.loads((RAIZ / 'skill/forja-app-builder/assets/scaffold/app.example.json').read_text())
 cfg.update(connect_extra=["'self'", 'https://script.google.com'], slug='0000', name='NeuroFisIA', authors=[{'name': 'Ana Prueba Ficticia', 'orcid': '0000-0002-1825-0097', 'affiliation': 'Universidad Miguel Hernández de Elche'},
-                                                     {'name': 'Fernando Borrás Rocher', 'orcid': '0000-0002-5519-4573', 'affiliation': 'Universidad Miguel Hernández de Elche'}])
+                                                     {'name': 'Luis Coautor Ficticio', 'orcid': None, 'affiliation': 'Universidad Miguel Hernández de Elche'}])
 cfg['idea_credit'] = 'A partir de la ficha de rediseño de Ana Prueba Ficticia (programa MedicinIA).'
 (W / 'app.json').write_text(json.dumps(cfg, ensure_ascii=False))
 r = subprocess.run([sys.executable, str(W / '.claude/skills/forja-app-builder/scripts/new_app.py'), '--config', str(W / 'app.json'), '--out', str(W / 'app')], capture_output=True, text=True, cwd=W)
@@ -145,7 +145,7 @@ contrato(A, '0000')
 r = fab('comprueba', '--codigo', '0000', '--dir', str(A), '--org', 'medicinia-umh', '--entrada', str(W / 'entrada')); ok('una clave en el README bloquea la publicación', r.returncode == 1 and 'clave' in r.stderr, r.stderr)
 (A / 'README.md').write_text((A / 'README.md').read_text().replace('clave sk-' + 'a' * 30, ''))
 r = fab('comprueba', '--codigo', '0000', '--dir', str(A), '--org', 'medicinia-umh', '--entrada', str(W / 'entrada')); ok('comprobaciones superadas', r.returncode == 0, r.stderr)
-ok('LICENSE MIT con los dos autores y CITATION.cff sin DOI', 'Ana Prueba Ficticia, Fernando Borrás Rocher' in (A / 'LICENSE').read_text() and 'doi:' not in (A / 'CITATION.cff').read_text() and '0000-0002-1825-0097' in (A / 'CITATION.cff').read_text())
+ok('LICENSE MIT con los dos autores y CITATION.cff sin DOI', 'Ana Prueba Ficticia, Luis Coautor Ficticio' in (A / 'LICENSE').read_text() and 'Fernando' not in (A / 'LICENSE').read_text() and 'doi:' not in (A / 'CITATION.cff').read_text() and '0000-0002-1825-0097' in (A / 'CITATION.cff').read_text())
 ok('los enlaces apuntan a la organización', 'medicinia-umh.github.io/0000' in (A / 'README.md').read_text() and 'fborrasumh.github.io/0000' not in (A / 'README.md').read_text())
 
 r = fab('publica', '--codigo', '0000', '--dir', str(A), '--org', 'medicinia-umh', '--entrada', str(W / 'entrada')); ok('publica en la organización', r.returncode == 0, r.stderr)
@@ -189,7 +189,7 @@ r = fab('doi', '--org', 'medicinia-umh'); ok('sin apps revisadas, el DOI no hace
 APPS['0000']['estado'] = 'Revisada'
 r = fab('doi', '--org', 'medicinia-umh'); ok('acuña el DOI', r.returncode == 0 and APPS['0000'].get('estado') == 'Publicada con DOI' and APPS['0000'].get('doi') == '10.5281/zenodo.77', r.stderr)
 meta = next(x[2] for x in LLAMADAS if x[0] == 'PUT' and x[1].endswith('/77'))['metadata']
-ok('Zenodo: responsable primero y Fernando, ambos con ORCID', [c['name'] for c in meta['creators']] == ['Ana Prueba Ficticia', 'Fernando Borrás Rocher'] and all(c.get('orcid') for c in meta['creators']))
+ok('Zenodo: responsable con ORCID y coautor, sin Fernando', [c['name'] for c in meta['creators']] == ['Ana Prueba Ficticia', 'Luis Coautor Ficticio'] and meta['creators'][0].get('orcid') and 'orcid' not in meta['creators'][1])
 ok('Zenodo: MIT, software y enlace al repo', meta['license'] == 'MIT' and meta['upload_type'] == 'software' and 'github.com/medicinia-umh/0000' in meta['related_identifiers'][0]['identifier'])
 ok('Zenodo: se sube un zip', any(x[0] == 'PUT' and x[1].startswith('/zen/bucket') and x[2] == b'PK\x03\x04' for x in LLAMADAS))
 subprocess.run(['git', '-C', str(clon), 'pull', '-q'], check=True)

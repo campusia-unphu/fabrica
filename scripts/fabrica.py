@@ -87,8 +87,11 @@ def autores(ficha):
     lista = []
     if r.get('nombre'):
         lista.append({'name': r['nombre'].strip(), 'orcid': (r.get('orcid') or '').strip() or None, 'affiliation': CFG['afiliacion_por_defecto']})
-    fijo = CFG['autor_fijo']
-    if not any(x['orcid'] and x['orcid'] == fijo['orcid'] for x in lista):
+    for c in r.get('coautores') or []:  # los profesores que el responsable escribe en RediseñIA, en su orden
+        if (c.get('nombre') or '').strip():
+            lista.append({'name': c['nombre'].strip(), 'orcid': (c.get('orcid') or '').strip() or None, 'affiliation': CFG['afiliacion_por_defecto']})
+    fijo = CFG.get('autor_fijo')
+    if fijo and not any(x['orcid'] and x['orcid'] == fijo['orcid'] for x in lista):
         lista.append(fijo)
     return lista
 
@@ -103,7 +106,9 @@ def cmd_prepara(a):
     asig = ficha.get('asignatura') or {}
     if str(asig.get('codigo')) != a.codigo:
         raise Fallo(f'el código de la ficha ({asig.get("codigo")}) no coincide con {a.codigo}')
-    (ficha.get('responsable') or {}).pop('correo', None)  # el correo no hace falta para construir
+    correo = (ficha.get('responsable') or {}).pop('correo', None)  # el correo no hace falta para construir
+    if correo:  # ni en el texto de la especificación, que lo lleva en «Responsable y coautoría»
+        ficha = json.loads(json.dumps(ficha, ensure_ascii=False).replace(', ' + correo, '').replace(correo, ''))
     (d / 'entrada' / 'ficha.json').write_text(json.dumps(ficha, ensure_ascii=False, indent=2))
     (d / 'entrada' / 'guia-docente.txt').write_text(ficha['guia_texto'])
     (d / 'entrada' / 'especificacion.md').write_text(ficha.get('especificacion') or '')
@@ -462,7 +467,7 @@ def cmd_doi(a):
                         print(f'{c}: quedan contenidos sin revisar, no se acuña el DOI'); continue
                 html = (w / 'index.html').read_text()
                 m = re.search(r'<title>([^<·|]+)', html); nombre = (m.group(1).strip() if m else c)
-                ficha = {'responsable': {'nombre': ap.get('responsable'), 'orcid': ap.get('orcid')}}
+                ficha = {'responsable': {'nombre': ap.get('responsable'), 'orcid': ap.get('orcid'), 'coautores': ap.get('coautores') or []}}
                 au = autores(ficha)
                 (w / 'index.html').write_text(html.replace('const EN_REVISION = true;', 'const EN_REVISION = false;'))
                 git('-c', 'user.name=Fábrica CampusIA UNPHU', '-c', 'user.email=fabrica@users.noreply.github.com', 'commit', '-qam', 'Revisada por el responsable: se quita el aviso de revisión', cwd=w)

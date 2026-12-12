@@ -54,7 +54,7 @@ Con la variable `ORG` = `fborrasumh`, la fábrica crea los repos en la cuenta de
 4. Prueba con una asignatura: Actions → *Construir apps de asignatura* → Run workflow → código.
 
 ## Qué decide la fábrica y qué no
-- La autoría la ponen la ficha y `fabrica.json`, nunca la IA: el responsable (con su ORCID) y Fernando Borrás Rocher. La fábrica escribe la licencia MIT y el `CITATION.cff`.
+- La autoría la ponen la ficha y `fabrica.json`, nunca la IA: el responsable (con su ORCID) y los profesores que escribe como coautores en RediseñIA, en ese orden. La fábrica escribe la licencia MIT y el `CITATION.cff`.
 - Una ficha sin la conformidad MIT del responsable, o sin la guía completa (versiones de RediseñIA anteriores a la 1.1.0), se rechaza y hay que reenviarla.
 - `comprueba` bloquea la publicación en estos casos:
   - faltan ficheros;
