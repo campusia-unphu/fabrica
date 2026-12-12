@@ -35,6 +35,9 @@ def http(metodo, url, datos=None, cab=None, crudo=False):
 
 
 # ---------- receptor de RediseñIA ----------
+NOINDEX = '<meta name="robots" content="noindex">'
+
+
 def receptor_get(**q):
     q['clave'] = env('REDISENIA_CLAVE')
     if not env('REDISENIA_URL') or not env('REDISENIA_CLAVE'):
@@ -178,6 +181,8 @@ def cmd_comprueba(a):
         if s2 != s:
             p.write_text(s2)
     html = (d / 'index.html').read_text()
+    if 'const EN_REVISION = true;' in html and NOINDEX not in html:  # en revisión: fuera de los buscadores
+        html = re.sub(r'(<head[^>]*>)', lambda m: m.group(1) + NOINDEX, html, count=1); (d / 'index.html').write_text(html)
     if CLAVES.search(html) or CLAVES.search((d / 'README.md').read_text()):
         errores.append('hay algo con forma de clave de API en index.html o README.md')
     if 'const EN_REVISION = true;' not in html:
@@ -413,7 +418,10 @@ def cmd_publica(a):
     ficha = json.loads((pathlib.Path(a.entrada) / 'ficha.json').read_text()) if a.entrada else {}
     asig = ficha.get('asignatura') or {}
     url = f'https://{org}.github.io/{c}/'
-    datos = {'name': c, 'description': f'{c} {asig.get("nombre", "")} · app de asignatura (CampusIA UNPHU, UNPHU)'[:350], 'homepage': url, 'has_wiki': False}
+    abiertas = CFG.get('apps_abiertas', True)
+    if not abiertas:
+        url = f'https://github.com/{org}/{c}'
+    datos = {'private': not abiertas, 'name': c, 'description': f'{c} {asig.get("nombre", "")} · app de asignatura (CampusIA UNPHU, UNPHU)'[:350], 'homepage': url, 'has_wiki': False}
     try:  # organización; si «ORG» es una cuenta personal (p. ej. fborrasumh), /orgs responde 404 y se crea en la cuenta del token
         try:
             gh('POST', f'/orgs/{org}/repos', datos)
@@ -424,17 +432,24 @@ def cmd_publica(a):
     except Fallo as e:
         if 'HTTP 422' not in str(e):  # 422: ya existe (reconstrucción)
             raise
-    for f in ('AUTOPSIA.md', 'INFORME.md'):
+    au = d / 'AUTOPSIA.md'
+    if au.exists():  # el análisis de la guía docente no se publica: se guarda en el receptor privado de la universidad
+        if env('REDISENIA_URL') and env('REDISENIA_CLAVE'):
+            estado_post({'accion': 'documento', 'codigo': c, 'nombre': 'AUTOPSIA.md', 'texto': au.read_text()})
+        au.unlink()
+    for f in ('INFORME.md',):
         if (d / f).exists():
             (d / 'docs').mkdir(exist_ok=True); shutil.move(str(d / f), d / 'docs' / f)
     empuja(org, c, d, f'App de la asignatura {c} generada por la fábrica a partir de la ficha de RediseñIA')
-    try:
-        gh('POST', f'/repos/{org}/{c}/pages', {'source': {'branch': 'main', 'path': '/'}})
-    except Fallo as e:
-        if 'HTTP 409' not in str(e):  # 409: Pages ya activo
-            raise
+    if abiertas:
+        try:
+            gh('POST', f'/repos/{org}/{c}/pages', {'source': {'branch': 'main', 'path': '/'}})
+        except Fallo as e:
+            if 'HTTP 409' not in str(e):  # 409: Pages ya activo
+                raise
     if not a.sin_estado:
-        estado(c, 'Para revisar', repo=f'{org}/{c}', url=url, nota='Revísala y pon «Revisada» en la hoja Apps para acuñar el DOI')
+        estado(c, 'Para revisar', repo=f'{org}/{c}', url=url, nota='Revísala y pon «Revisada» en la hoja Apps para acuñar el DOI' if abiertas
+               else 'App cerrada: descarga index.html del repo privado y súbela al campus virtual para revisarla')
     print(f'{c}: publicada en {url}')
 
 
@@ -469,7 +484,7 @@ def cmd_doi(a):
                 m = re.search(r'<title>([^<·|]+)', html); nombre = (m.group(1).strip() if m else c)
                 ficha = {'responsable': {'nombre': ap.get('responsable'), 'orcid': ap.get('orcid'), 'coautores': ap.get('coautores') or []}}
                 au = autores(ficha)
-                (w / 'index.html').write_text(html.replace('const EN_REVISION = true;', 'const EN_REVISION = false;'))
+                (w / 'index.html').write_text(html.replace('const EN_REVISION = true;', 'const EN_REVISION = false;').replace(NOINDEX, ''))
                 git('-c', 'user.name=Fábrica CampusIA UNPHU', '-c', 'user.email=fabrica@users.noreply.github.com', 'commit', '-qam', 'Revisada por el responsable: se quita el aviso de revisión', cwd=w)
                 git('push', '-q', 'origin', 'HEAD:main', cwd=w)
                 zipb = shutil.make_archive(str(pathlib.Path(t) / c), 'zip', w)

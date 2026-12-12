@@ -47,6 +47,7 @@ class Mock(BaseHTTPRequestHandler):
         if self.path == '/exec':  # Apps Script: 302 hacia una URL de eco que se pide con GET
             d = json.loads(b)
             if d.get('clave') != CLAVE: r = {'ok': False, 'error': 'clave'}
+            elif d.get('accion') == 'documento': LLAMADAS.append(('documento', d['codigo'], d['nombre'], d['texto'])); r = {'ok': True}
             elif d.get('accion') == 'revision_aplicada': REVS.pop(d['codigo'], None); r = {'ok': True}
             elif d.get('estado') not in ('En construcción', 'Para revisar', 'Revisada', 'Publicada con DOI', 'Error', 'Reintentar'): r = {'ok': False, 'error': 'datos'}
             else:
@@ -150,7 +151,9 @@ ok('los enlaces apuntan a la organización', 'medicinia-umh.github.io/0000' in (
 
 r = fab('publica', '--codigo', '0000', '--dir', str(A), '--org', 'medicinia-umh', '--entrada', str(W / 'entrada')); ok('publica en la organización', r.returncode == 0, r.stderr)
 clon = TMP / 'clon'; subprocess.run(['git', 'clone', '-q', str(GITBASE / 'medicinia-umh/0000.git'), str(clon)], check=True)
-ok('el repo tiene la app, y autopsia e informe en docs/', (clon / 'index.html').exists() and (clon / 'docs/AUTOPSIA.md').exists() and not (clon / 'node_modules').exists())
+ok('el repo tiene la app y el informe en docs/, pero no la autopsia de la guía', (clon / 'index.html').exists() and (clon / 'docs/INFORME.md').exists() and not (clon / 'docs/AUTOPSIA.md').exists() and not (clon / 'node_modules').exists())
+ok('la autopsia va al receptor privado', ('documento', '0000', 'AUTOPSIA.md', '# Autopsia') in LLAMADAS)
+ok('en revisión, la app no se indexa en buscadores', '<meta name="robots" content="noindex">' in (clon / 'index.html').read_text())
 ok('Pages activado', any(x[0] == 'pages' for x in LLAMADAS))
 ok('la hoja pasa a «Para revisar» con URL', APPS['0000'].get('estado') == 'Para revisar' and APPS['0000'].get('url') == 'https://medicinia-umh.github.io/0000/')
 r = fab('cola'); ok('ya no vuelve a la cola', json.loads(r.stdout) == ['0001'])
@@ -193,7 +196,7 @@ ok('Zenodo: responsable con ORCID y coautor, sin Fernando', [c['name'] for c in 
 ok('Zenodo: MIT, software y enlace al repo', meta['license'] == 'MIT' and meta['upload_type'] == 'software' and 'github.com/medicinia-umh/0000' in meta['related_identifiers'][0]['identifier'])
 ok('Zenodo: se sube un zip', any(x[0] == 'PUT' and x[1].startswith('/zen/bucket') and x[2] == b'PK\x03\x04' for x in LLAMADAS))
 subprocess.run(['git', '-C', str(clon), 'pull', '-q'], check=True)
-ok('el repo pierde el aviso y gana CITATION.cff y DOI', 'const EN_REVISION = false;' in (clon / 'index.html').read_text() and '10.5281/zenodo.77' in (clon / 'CITATION.cff').read_text() and '10.5281/zenodo.77' in (clon / 'README.md').read_text())
+ok('el repo pierde el aviso y el noindex, y gana CITATION.cff y DOI', 'const EN_REVISION = false;' in (clon / 'index.html').read_text() and 'noindex' not in (clon / 'index.html').read_text() and '10.5281/zenodo.77' in (clon / 'CITATION.cff').read_text() and '10.5281/zenodo.77' in (clon / 'README.md').read_text())
 ok('CITATION.cff con ORCID del responsable', 'orcid: "https://orcid.org/0000-0002-1825-0097"' in (clon / 'CITATION.cff').read_text())
 # --- cuenta personal (fborrasumh) en lugar de organización ---
 FICHAS['0002'] = json.loads(json.dumps(FICHAS['0000'])); FICHAS['0002']['asignatura']['codigo'] = '0002'

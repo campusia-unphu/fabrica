@@ -68,7 +68,13 @@ try:
     r = urllib.request.urlopen(urllib.request.Request(URL + '/exec', data=json.dumps({'accion': 'revision_aplicada', 'clave': CLAVE, 'codigo': cod, 'fila': q['fila']}).encode()))
     ok('aplicada, deja de estar pendiente', json.loads(fab('revisiones').stdout or 'null') == [])
 
-    # 5. DOI: el receptor da los coautores a la fábrica
+    # 5. el análisis de la guía queda privado en el receptor
+    doc = {'accion': 'documento', 'codigo': cod, 'nombre': 'AUTOPSIA.md', 'texto': '# Autopsia'}
+    ok('sin la clave no se guarda la autopsia', pide('/exec', doc).get('ok') is False and pide('/exec', dict(doc, clave='mala')) == {'ok': False, 'error': 'clave'})
+    ok('con la clave, la autopsia se guarda en Drive', pide('/exec', dict(doc, clave=CLAVE)) == {'ok': True})
+    ok('solo admite la autopsia', pide('/exec', dict(doc, clave=CLAVE, nombre='otra.md')) == {'ok': False, 'error': 'datos'})
+
+    # 6. DOI: el receptor da los coautores a la fábrica
     r = fab('estado', '--codigo', cod, '--estado', 'Revisada', '--url', f'https://campusia-unphu.github.io/{cod}/'); ok('la fábrica anota «Revisada» y la URL', r.returncode == 0, r.stderr[-300:])
     ok('un estado inventado no pasa', fab('estado', '--codigo', cod, '--estado', 'Lista').returncode != 0)
     a = pide(f'/exec?clave={CLAVE}&accion=para_doi')['apps']

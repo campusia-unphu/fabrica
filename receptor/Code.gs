@@ -13,7 +13,8 @@
  *  - RediseñIA (responsable de la asignatura): fichas. Solo correos del dominio de la universidad.
  *  - Coordinación: en la pestaña Fichas pone «Revisada» en la columna Coordinación para que se construya.
  *  - Apps de asignatura (responsable): revisiones. Solo el mismo correo que firmó la ficha.
- *  - Fábrica (con la clave): lee la cola y las fichas, y escribe el estado de cada app.
+ *  - Fábrica (con la clave): lee la cola y las fichas, escribe el estado de cada app y guarda aquí,
+ *    sin publicarlo, el análisis de cada guía docente (AUTOPSIA.md).
  */
 const DOMINIO = '@unphu.edu.do';
 const MAX_ENVIOS_HORA = 10;   // por asignatura y tipo de envío
@@ -57,9 +58,9 @@ function filas(n) {  // [{fila, Cabecera: valor, …}] de la pestaña n
     const o = {fila: i + 2}; cab.forEach((c, j) => o[c] = v[j]); return o;
   });
 }
-function guardaFichero(nombre, texto) {
+function guardaFichero(nombre, texto, tipo) {
   const carpeta = DriveApp.getFolderById(PropertiesService.getScriptProperties().getProperty('CARPETA'));
-  return carpeta.createFile(nombre, texto, 'application/json').getId();
+  return carpeta.createFile(nombre, texto, tipo || 'application/json').getId();
 }
 const leeFichero = id => JSON.parse(DriveApp.getFileById(id).getBlob().getDataAsString());
 function limite(tipo, codigo) {
@@ -170,6 +171,11 @@ function fabrica(d) {
   if (d.accion === 'revision_aplicada') {  // la revisión de esa fila y las anteriores de la misma asignatura quedan aplicadas
     const h = hoja('Revisiones');
     filas('Revisiones').forEach(x => { if (String(x['Código']) === String(d.codigo) && x.fila <= Number(d.fila)) h.getRange(x.fila, 6).setValue('Sí'); });
+    return {ok: true};
+  }
+  if (d.accion === 'documento') {  // el análisis de la guía (AUTOPSIA.md) no se publica: queda privado en la carpeta de Drive
+    if (d.nombre !== 'AUTOPSIA.md' || typeof d.texto !== 'string' || d.texto.length > MAX_BYTES) return {ok: false, error: 'datos'};
+    guardaFichero(`autopsia_${d.codigo}_${ahora().slice(0, 10)}.md`, d.texto, 'text/markdown');
     return {ok: true};
   }
   if (d.accion === 'estado') {
